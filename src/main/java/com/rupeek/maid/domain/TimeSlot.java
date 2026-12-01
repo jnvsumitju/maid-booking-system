@@ -1,6 +1,7 @@
 package com.rupeek.maid.domain;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
@@ -30,5 +31,16 @@ public record TimeSlot(LocalDateTime start, LocalDateTime end) {
 
     public static TimeSlot of(LocalDateTime start, Duration duration) {
         return new TimeSlot(start, start.plus(duration));
+    }
+
+    public LocalDate date() {
+        return start.toLocalDate();
+    }
+
+    /**
+     * Half-open comparison: 9-11 and 11-13 do not overlap.
+     */
+    public boolean overlaps(TimeSlot other) {
+        return start.isBefore(other.end) && other.start.isBefore(end);
     }
 }

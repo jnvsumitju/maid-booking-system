@@ -23,8 +23,50 @@ public final class Money implements Comparable<Money> {
         this.amount = amount.setScale(2, RoundingMode.HALF_UP);
     }
 
+    public static Money of(BigDecimal amount) {
+        return new Money(amount);
+    }
+
+    public static Money of(String amount) {
+        return new Money(new BigDecimal(amount));
+    }
+
+    public static Money of(long amount) {
+        return new Money(BigDecimal.valueOf(amount));
+    }
+
+    public Money plus(Money other) {
+        return new Money(amount.add(other.amount));
+    }
+
+    public Money minus(Money other) {
+        return new Money(amount.subtract(other.amount));
+    }
+
+    public Money multipliedBy(BigDecimal factor) {
+        return new Money(amount.multiply(factor));
+    }
+
+    /**
+     * eg. {@code percentage(50)} of 200 is 100.
+     */
+    public Money percentage(int percent) {
+        if (percent < 0 || percent > 100) {
+            throw new IllegalArgumentException("percent must be within [0,100]: " + percent);
+        }
+        return multipliedBy(BigDecimal.valueOf(percent).divide(BigDecimal.valueOf(100)));
+    }
+
     public BigDecimal amount() {
         return amount;
+    }
+
+    public boolean isZero() {
+        return amount.signum() == 0;
+    }
+
+    public boolean isGreaterThan(Money other) {
+        return compareTo(other) > 0;
     }
 
     @Override
