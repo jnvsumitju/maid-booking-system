@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Takes money for one occurrence at a time. Recurring bookings are therefore charged per
@@ -96,7 +97,10 @@ public class PaymentService {
         if (amount.isZero()) {
             return Money.ZERO;
         }
-        Payment payment = paymentRepository.findById(occurrence.paymentId())
+        // paymentId is null for an occurrence that was never paid for: report that as a
+        // not-found rather than letting the repository lookup blow up on a null key.
+        Payment payment = Optional.ofNullable(occurrence.paymentId())
+                .flatMap(paymentRepository::findById)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment", String.valueOf(occurrence.paymentId())));
         GatewayResponse response = gateways.gatewayFor(payment.method())
                 .refund(payment.gatewayReference(), amount);
