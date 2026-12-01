@@ -78,17 +78,73 @@ class WalletPaymentGatewayTest {
     }
 
     @Test
-    @DisplayName("a refund succeeds but does NOT yet credit the wallet back")
-    void refundDoesNotCreditTheWalletBack() {
+    @DisplayName("a refund credits the money back to the wallet it came out of")
+    void refundCreditsTheWalletBack() {
         gateway.credit("cust-1", Money.of(400));
-        gateway.charge(charge(Money.of(400)));
+        String reference = gateway.charge(charge(Money.of(400))).gatewayReference();
+        assertThat(gateway.balanceOf("cust-1")).isEqualTo(Money.ZERO);
 
-        GatewayResponse response = gateway.refund("wlt_abc", Money.of(400));
+        GatewayResponse response = gateway.refund(reference, Money.of(400));
 
         assertThat(response.success()).isTrue();
-        assertThat(response.gatewayReference()).isEqualTo("wlt_rfnd_wlt_abc");
-        // Current behaviour: the money is reported as refunded but the balance stays empty.
-        // The class doc says refunds credit back to the wallet, so this is a known gap.
+        assertThat(response.gatewayReference()).isEqualTo("wlt_rfnd_" + reference);
+        assertThat(gateway.balanceOf("cust-1")).isEqualTo(Money.of(400));
+    }
+
+    @Test
+    @DisplayName("a part refund credits only that part")
+    void partialRefundCreditsOnlyThatPart() {
+        gateway.credit("cust-1", Money.of(1_000));
+        String reference = gateway.charge(charge(Money.of(400))).gatewayReference();
+
+        gateway.refund(reference, Money.of(150));
+
+        assertThat(gateway.balanceOf("cust-1")).isEqualTo(Money.of(750));
+    }
+
+    @Test
+    @DisplayName("refunded money is spendable again")
+    void refundedMoneyIsSpendableAgain() {
+        gateway.credit("cust-1", Money.of(400));
+        String reference = gateway.charge(charge(Money.of(400))).gatewayReference();
+        gateway.refund(reference, Money.of(400));
+
+        assertThat(gateway.charge(charge(Money.of(400))).success()).isTrue();
         assertThat(gateway.balanceOf("cust-1")).isEqualTo(Money.ZERO);
+    }
+
+    @Test
+    @DisplayName("the refund goes to the customer who was charged, not to anyone else")
+    void refundGoesToTheChargedCustomer() {
+        gateway.credit("cust-1", Money.of(400));
+        gateway.credit("cust-2", Money.of(400));
+        String reference = gateway.charge(charge(Money.of(400))).gatewayReference();
+
+        gateway.refund(reference, Money.of(400));
+
+        assertThat(gateway.balanceOf("cust-1")).isEqualTo(Money.of(400));
+        assertThat(gateway.balanceOf("cust-2")).isEqualTo(Money.of(400));
+    }
+
+    @Test
+    @DisplayName("a reference this wallet never issued is declined, and credits nobody")
+    void refundOfAnUnknownReferenceIsDeclined() {
+        gateway.credit("cust-1", Money.of(400));
+
+        GatewayResponse response = gateway.refund("wlt_never_issued", Money.of(400));
+
+        assertThat(response.success()).isFalse();
+        assertThat(response.failureReason()).contains("unknown wallet charge");
+        assertThat(gateway.balanceOf("cust-1")).isEqualTo(Money.of(400));
+    }
+
+    @Test
+    @DisplayName("a declined charge issues no reference to refund against")
+    void declinedChargeLeavesNothingRefundable() {
+        GatewayResponse declined = gateway.charge(charge(Money.of(400)));
+
+        assertThat(declined.success()).isFalse();
+        assertThat(declined.gatewayReference()).isNull();
+        assertThat(gateway.refund("wlt_anything", Money.of(400)).success()).isFalse();
     }
 }
