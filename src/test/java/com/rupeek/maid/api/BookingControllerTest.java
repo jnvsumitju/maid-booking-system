@@ -1,5 +1,6 @@
 package com.rupeek.maid.api;
 
+import com.rupeek.maid.domain.Money;
 import com.rupeek.maid.domain.maid.AvailabilityWindow;
 import com.rupeek.maid.domain.maid.ServiceType;
 import com.rupeek.maid.domain.payment.PaymentMethod;
@@ -36,6 +37,7 @@ import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static com.rupeek.maid.testsupport.MaidBuilder.MONDAY_NINE_TO_SIX;
 import static com.rupeek.maid.testsupport.MaidBuilder.aMaid;
 import static com.rupeek.maid.testsupport.Slots.MONDAY;
@@ -441,6 +443,27 @@ class BookingControllerTest {
             org.assertj.core.api.Assertions
                     .assertThat(availabilityService.isAvailable("maid-1", onMonday(14, 16)))
                     .isTrue();
+        }
+
+        @Test
+        @DisplayName("cancelling a wallet-paid visit puts the refund back in the wallet")
+        void refundsIntoTheWallet() throws Exception {
+            walletGateway.credit("cust-1", Money.of(1_000));
+            book(SCHEDULED_BODY);
+
+            mockMvc.perform(post("/api/v1/bookings/bkg-1/payments").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"method\": \"WALLET\", \"idempotencyKey\": \"key-1\"}"))
+                    .andExpect(status().isOk());
+            assertThat(walletGateway.balanceOf("cust-1")).isEqualTo(Money.of(600));
+
+            mockMvc.perform(post("/api/v1/bookings/bkg-1/cancellations")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"scope\": \"OCCURRENCE\", \"occurrenceSequence\": 1}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalRefund").value(200.00));
+
+            // four hours' notice refunds half, and that half lands back in the wallet
+            assertThat(walletGateway.balanceOf("cust-1")).isEqualTo(Money.of(800));
         }
 
         @Test
